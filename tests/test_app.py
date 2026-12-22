@@ -80,3 +80,6 @@ def test_shared_store_across_replicas(store):
     b = create_app(store).test_client()
     a.post("/api/tasks", json={"task": "Shared"})
     assert b.get("/api/tasks").json["tasks"] == ["Shared"]
+
+def test_intentional_failure():
+    assert False, "Intentional CI gate demonstration"
