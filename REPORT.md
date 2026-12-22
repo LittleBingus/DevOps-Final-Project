@@ -48,3 +48,9 @@ The ConfigMap supplies the Redis hostname and port. I generated the password loc
 Initially, `kubectl top pods` returned “Metrics API not available.” Both replicas were returning HTTP 200 for the liveness and Redis-dependent readiness checks. I checked the metrics-server rollout and retried after it completed. The two app pods each used 2 millicores of CPU and 86–87 MiB of memory. Redis used 13 millicores and 10 MiB. The app pods were above their 64 MiB memory requests but below their 192 MiB limits in that sample. I would collect more samples under load before adjusting the requests.
 
 The Deployment Events section showed a Normal `ScalingReplicaSet` event from 0 to 2. That confirmed the controller requested both initial replicas. I verified the later replacement separately using the changed pod name and restored ready count. See evidence 17 and the supplemental Events screenshot.
+
+## Supporting evidence
+
+[All 17 milestones and the supplemental deployment event](evidence/README.md)
+
+The [local task list](evidence/01-local-app.png) shows “DevOps Final Project” saved on localhost. I ran `docker compose exec app id` and confirmed that the [running container used UID and GID 10001](evidence/04-nonroot.png).
