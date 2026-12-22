@@ -7,11 +7,18 @@ A small Flask application that stores tasks in Redis. The app is stateless, runs
 ## Prerequisites (macOS)
 
 - Docker Desktop running, Docker Compose v2, Git and a GitHub account
-- Python 3.12 or 3.13 (CI uses 3.13)
+- Python 3.14.2 was used locally and CI uses 3.13
 - kubectl and Minikube, installed with `brew install kubectl minikube`
 - A GitHub repository with Actions enabled
 
-Record the actual versions used:
+Tested on macOS ARM64 with Minikube v1.39.0, Docker driver, Kubernetes v1.37.0 and kubectl v1.37.2. Start Docker Desktop before running the commands. The project uses the default namespace of a dedicated Minikube profile.
+
+```sh
+git clone https://github.com/LittleBingus/DevOps-Final-Project.git
+cd DevOps-Final-Project
+```
+
+Check the tools locally.
 
 ```sh
 docker version
@@ -21,7 +28,7 @@ kubectl version --client
 minikube version
 ```
 
-Cluster: Minikube with the Docker driver. **Record actual Minikube and Kubernetes versions here after testing.**
+See [the technical report](REPORT.md) for results and [the evidence index](evidence/README.md) for screenshots.
 
 ## 1. Run locally
 
@@ -63,29 +70,12 @@ Unit tests use an isolated fake datastore so the tests require no external servi
 
 The workflow runs lint and tests on pull requests and pushes to main. If these succeed, it builds amd64 and arm64 container images, scans both with Trivy, and blocks publishing if either has a CRITICAL finding. On a successful main push it publishes both architecture images and a combined image tagged with the full Git commit SHA to GHCR. No registry password is committed; the workflow uses the built-in GitHub token.
 
-### Demonstrate a genuine CI failure gate
-Create a temporary branch, add a deliberately failing test, commit, push, and open a pull request targeting main. Wait until the test job fails and the image job is skipped. Capture 06-ci-fail-gate.png. Do not merge failing code.
+The [failed PR](https://github.com/LittleBingus/DevOps-Final-Project/pull/1) demonstrates the test gate. The [successful main run](https://github.com/LittleBingus/DevOps-Final-Project/actions/runs/50960976943) published the public image below. Run the following in the same shell for the registry deployment, or skip the pull if using the local image.
 
 ```sh
-git switch -c demo/failure-gate
-printf '\ndef test_intentional_failure():\n    assert False, "Intentional CI gate demonstration"\n' >> tests/test_app.py
-git add tests/test_app.py
-git commit -m "Demonstrate CI test failure gate"
-git push -u origin demo/failure-gate
-```
-
-After capturing the failed run, restore the test file on the branch and push; then merge the PR after checks pass, or close the PR and return to main without merging it. Capture a successful main workflow, the scan severity summary and GHCR package with the SHA tag (05, 07, 08). If Trivy reports critical findings, update the affected packages/base image and rerun rather than suppressing the gate.
-
-For public reproducibility, open the package settings in GitHub and make the container package public only if appropriate for this coursework. Otherwise authenticate to GHCR and configure a Kubernetes image-pull Secret for private access (never commit tokens). The local-build path below also works without registry credentials.
-
-Use the **SHA from a successful main workflow**:
-
-```sh
-export IMAGE=ghcr.io/REPLACE_OWNER/REPLACE_REPOSITORY:REPLACE_WITH_SUCCESSFUL_MAIN_SHA
+export IMAGE=ghcr.io/littlebingus/devops-final-project:9e3a6764e04620df88647341e7c1976945d4e087
 docker pull "$IMAGE"
 ```
-
-Use lowercase repository and owner names.
 
 ## 4. Start the Kubernetes cluster
 Stop Compose before using port 8080.
@@ -100,40 +90,30 @@ minikube version
 kubectl version
 ```
 
-Context must be `task-tracker`. Confirm Ready node and a default storage class (09). Record actual cluster versions above.
+Context must be `task-tracker`. Confirm Ready node and a default storage class (09). 
 
-## 5. Deploy the published image
+## 5. Deploy to Minikube
 
-Create a fresh, local secret using an ephemeral file that is removed automatically. Do not apply secret-template.yaml directly and do not regenerate the password on an already-running installation unless rotating both tiers.
+Use the ignored .env generated in step 1, which contains only REDIS_PASSWORD. Run once per fresh cluster. The placeholder template is excluded from Kustomize.
 
 ```sh
-SECRET_FILE=$(mktemp)
-chmod 600 "$SECRET_FILE"
-printf '%s' "$(openssl rand -hex 24)" > "$SECRET_FILE"
-kubectl create secret generic task-secret --from-file=REDIS_PASSWORD="$SECRET_FILE"
-rm -f "$SECRET_FILE"
-unset SECRET_FILE
+kubectl create secret generic task-secret --from-env-file=.env
 ```
 
-The committed secret-template.yaml contains only placeholders. It is not part of Kustomize.
-
-For a public GHCR image, use an ignored copy of the manifests to set the exact published tag:
+Choose one deployment method. The local method below was used for the recovery tests. Step 1 built the image.
 
 ```sh
-mkdir -p k8s-local
-cp k8s/*.yaml k8s-local/
-(cd k8s-local && kubectl kustomize . | sed "s|image: task-tracker:1.0.0|image: $IMAGE|" | kubectl apply -f -)
-```
-
-Alternatively, build the same source locally on your Mac and load the local image:
-
-```sh
-docker build -t task-tracker:1.0.0 .
 minikube -p task-tracker image load task-tracker:1.0.0
 kubectl apply -k k8s/
 ```
 
-Use only one of these image deployment methods.
+Alternatively, deploy the published SHA from step 3 directly. This substitutes the image reference in the rendered manifests without editing the repository.
+
+```sh
+kubectl kustomize k8s/ | sed "s|image: task-tracker:1.0.0|image: ${IMAGE:?Set IMAGE in step 3}|" | kubectl apply -f -
+```
+
+Verify the deployment.
 
 ```sh
 kubectl rollout status deployment/redis --timeout=180s
@@ -159,7 +139,7 @@ In a second terminal:
 
 ```sh
 kubectl get pvc
-curl -fsS -H 'Content-Type: application/json' -d '{"task":"Persistence demonstration record"}' http://localhost:8080/api/tasks
+curl -fsS -H 'Content-Type: application/json' -d '{"task":"Jesse Persistence Test"}' http://localhost:8080/api/tasks
 curl -fsS http://localhost:8080/api/tasks
 ```
 
@@ -186,7 +166,7 @@ kubectl get pods -l app=task-tracker
 
 Capture the deletion and ongoing request results side-by-side as 14-zero-downtime.png. Capture two Running/Ready pods with the new pod name and desired replica status as 15-self-healing.png. Report any observed failed requests honestly rather than claiming zero downtime if some failed. After the probe finishes, inspect all results:
 ```sh
-kubectl logs availability-probe | grep -c FAILED || true
+kubectl logs availability-probe | awk '{n++} /FAILED/{f++} END {print n+0,"samples,", f+0,"failures"}'
 kubectl delete pod availability-probe
 ```
 
@@ -217,10 +197,12 @@ Capture the replacement and same record as 16-data-persistence.png. Redis is a s
 kubectl logs -l app=task-tracker --tail=50 --prefix
 kubectl describe pod "$(kubectl get pods -l app=task-tracker -o jsonpath='{.items[0].metadata.name}')"
 minikube -p task-tracker addons enable metrics-server
+kubectl rollout status deployment/metrics-server -n kube-system --timeout=120s
+kubectl describe deployment task-tracker
 kubectl top pods
 ```
 
-Metrics may take a few minutes to become available. If top is unavailable, use logs and describe, and document it. Review Events and interpret what happened. Capture 17-operations.png and write the real observation in REPORT.md.
+Metrics may take a few minutes to become available. If top is unavailable, use logs and describe, and document it. Review Events and interpret what happened. Capture 17-operations.png and compare with REPORT.md.
 
 When all evidence has been captured:
 ```sh
