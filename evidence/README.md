@@ -20,4 +20,3 @@ Use real screenshots from the actual local machine, GitHub workflow/registry, an
 - [ ] 16-data-persistence.png — Redis replacement and original record
 - [ ] 17-operations.png — logs, Events, and/or metrics
 
-See README.md for exact commands. On macOS use Shift+Command+4 and choose the relevant screen area. Rename screenshots to these exact filenames and place in this folder. Do not capture secrets.
