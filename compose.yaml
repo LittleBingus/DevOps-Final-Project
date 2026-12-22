@@ -1,0 +1,26 @@
+services:
+  redis:
+    image: redis:7.4.12-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync always --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - tasks-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+  app:
+    build: .
+    image: task-tracker:1.0.0
+    environment:
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8080:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+volumes:
+  tasks-data:

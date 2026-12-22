@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: task-config
+data:
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"

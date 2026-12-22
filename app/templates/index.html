@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Tracker</title>
+<style>
+body { background: #f2f4f7; color: #182230; font: 16px system-ui,sans-serif; margin: 0; }
+main { max-width: 680px; margin: 70px auto; padding: 32px; background: white; border: 1px solid #e3e7ed; border-radius: 14px; }
+h1 { margin: 0 0 6px; }
+p { color: #566577; }
+form { display: flex; gap: 10px; margin: 28px 0; }
+input { flex: 1; min-width: 0; padding: 12px; border: 1px solid #c8d0db; border-radius: 7px; font: inherit; }
+button { color: white; background: #234d86; border: 0; padding: 0 18px; border-radius: 7px; font: inherit; cursor: pointer; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { padding: 14px 0; border-bottom: 1px solid #e3e7ed; overflow-wrap: anywhere; }
+footer { margin-top: 28px; font-size: 13px; color: #566577; overflow-wrap: anywhere; }
+@media(max-width: 720px) { main { margin: 16px; padding: 20px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Task Tracker</h1>
+<p>Save a task to the shared datastore.</p>
+<form method="post" action="/api/tasks">
+<input name="task" aria-label="Task" placeholder="Enter a task" maxlength="200" required>
+<button type="submit">Add task</button>
+</form>
+<h2>Saved tasks ({{ tasks|length }})</h2>
+<ul>
+{% for task in tasks %}<li>{{ task }}</li>{% else %}<li>No tasks yet.</li>{% endfor %}
+</ul>
+<footer>Serving replica: {{ replica }}</footer>
+</main>
+</body>
+</html>
